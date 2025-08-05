@@ -1,6 +1,6 @@
 # py_test_suggester.py
 import ast
-
+import sys
 
 def extract_field_names(class_node):
     """Extract just the field names from AnnAssign statements"""
@@ -370,11 +370,82 @@ def analyze_python_model(py_file):
         print(f"❌ Error: {e}")
 
 
-def main():
-    # Test with coaching providers
-    py_file = "../hs-de-workflows/hs_de_workflows/models/bronze/coaching_providers/coaching_providers.py"
-    tree = analyze_python_model(py_file)
 
+
+def analyze_yaml_tests(yaml_file):
+    """Read YAML and suggest missing tests"""
+    print(f"📂 Reading: {yaml_file}")
+
+    try:
+        with open(yaml_file, 'r') as f:
+            data = yaml.safe_load(f)
+
+        model = data['models'][0]
+        columns = model.get('columns', [])
+
+        print(f"📊 Found {len(columns)} columns\n")
+
+        # Collect suggestions
+        columns_with_suggestions = {}
+        suggestions_found = False
+
+        for col in columns:
+            col_name = col['name']
+            existing_tests = col.get('data_tests', [])
+            suggestions = suggest_missing_tests(col_name, existing_tests)
+
+            if suggestions:
+                suggestions_found = True
+                columns_with_suggestions[col_name] = suggestions
+
+        # Display results
+        print("🤖🤖 Test Suggestions:")
+        print("=" * 50)
+
+        if suggestions_found:
+            for col_name, suggestions in columns_with_suggestions.items():
+                # Show existing tests too
+                existing_tests = []
+                for col in columns:
+                    if col['name'] == col_name:
+                        existing_tests = col.get('data_tests', [])
+                        break
+
+                print(f"❌ {col_name}:")
+                if existing_tests:
+                    print(f"   Existing: {existing_tests}")
+                for suggestion in suggestions:
+                    print(f"   + Add: {suggestion}")
+
+            # Generate copy-paste YAML with existing tests preserved
+            print("\n" + "=" * 50)
+            print("📋 COPY-PASTE YAML (includes existing + new tests):")
+            print("=" * 50)
+            yaml_output = generate_yaml_output(columns_with_suggestions, columns)
+            print(yaml_output)
+
+            print("=" * 50)
+            print("💡 This preserves your existing tests and adds the new ones!")
+
+        else:
+            print("🎉 All columns look good! No missing tests found.")
+
+    except FileNotFoundError:
+        print(f"❌ Error: File '{yaml_file}' not found")
+    except Exception as e:
+        print(f"❌ Error reading file: {e}")
+
+# Test it
+def main():
+    """Command line interface"""
+    if len(sys.argv) != 2:
+        print("Usage: python test_suggester.py <model.py>")
+        print("\nExample:")
+        print("  python py_suggester.py ../hs-de-workflows/hs_de_workflows/models/bronze/coaching_providers/coaching_providers.py")
+        sys.exit(1)
+
+    py_file = sys.argv[1]
+    tree = analyze_python_model(py_file)
 
 if __name__ == "__main__":
     main()
